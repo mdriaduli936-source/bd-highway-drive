@@ -19,6 +19,11 @@ button,select{font:inherit;color:inherit}
 <style>
 #menu{position:fixed;inset:0;overflow-y:auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom))}
 .wrap{max-width:560px;margin:0 auto;display:grid;gap:12px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mapbox{position:relative}#rmap{width:100%;height:min(52vh,420px);border-radius:14px;background:#12251f;touch-action:none;display:block}
+.zoom{position:absolute;right:8px;top:8px;display:grid;gap:6px}.zoom button{width:40px;height:40px;border-radius:8px;border:0;background:#fff;color:#111;font-size:22px}
+.attr{position:absolute;right:4px;bottom:3px;background:#ffffffd0;color:#06c;font-size:11px;padding:0 5px;border-radius:4px;text-decoration:none}
+#find{background:var(--g);border:0;border-radius:12px;padding:10px;font-weight:700}
 h1{font-size:26px;line-height:1.3}h1 b{color:var(--r)}
 .sub{color:var(--mu);font-size:14px}
 .row{display:grid;grid-template-columns:1fr 44px 1fr;gap:8px;align-items:end}
@@ -34,6 +39,15 @@ select{width:100%;background:var(--card);border:1px solid #2b5445;border-radius:
 </style>
 <div id="menu"><div class="wrap">
   <div><h1>বাংলাদেশ <b>হাইওয়ে</b> ড্রাইভ</h1><div class="sub">৬৪ জেলা • যেকোনো রুট • প্রাইভেট কার</div></div>
+  <div class="tabs"><button class="chip on" id="tabD">জেলা থেকে জেলা<br><small>ইন্টারনেট ছাড়া</small></button><button class="chip" id="tabR">আসল ম্যাপ<br><small>অলিগলি • ইন্টারনেট লাগবে</small></button></div>
+  <div id="paneR" class="wrap hide">
+    <label>জেলায় যান<select id="jump"></select></label>
+    <div class="mapbox"><canvas id="rmap"></canvas><div class="zoom"><button id="zin" aria-label="বড় করুন">+</button><button id="zout" aria-label="ছোট করুন">−</button></div><a class="attr" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></div>
+    <div class="sub">ম্যাপ টেনে সরান, + চেপে বড় করুন। প্রথম চাপে <b>শুরু (A)</b>, দ্বিতীয় চাপে <b>গন্তব্য (B)</b>।</div>
+    <button id="find">রাস্তা খুঁজুন</button>
+    <div id="rinfo" class="sub"></div>
+  </div>
+  <div id="paneD" class="wrap">
   <div class="row">
     <label>কোথা থেকে<select id="from"></select></label>
     <button id="swap" aria-label="অদল বদল">⇄</button>
@@ -43,41 +57,56 @@ select{width:100%;background:var(--card);border:1px solid #2b5445;border-radius:
   <div id="info"></div>
   <canvas id="map"></canvas>
   <div class="sub">ম্যাপে কোনো জেলায় চাপ দিলে সেটাই গন্তব্য হবে।</div>
+  </div>
   <div class="chips" id="times"></div>
   <div class="chips" id="colors"></div>
+  <div class="chips" id="ctrl"></div>
+  <div class="chips" id="auto"></div>
   <button id="go">গাড়ি স্টার্ট দিন ▶</button>
 </div></div>
 
 <style>
 #game{position:fixed;inset:0;touch-action:none}
 #view{width:100%;height:100%;display:block}
-#hud{position:absolute;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));display:flex;justify-content:space-between;gap:8px;pointer-events:none}
-.box{background:rgba(5,20,15,.72);border-radius:12px;padding:6px 10px;font-size:13px}
-#spd{font-size:30px;font-weight:700;line-height:1.1}
-#bar{height:6px;background:#ffffff30;border-radius:3px;margin-top:4px;width:150px}#bar i{display:block;height:100%;background:#4fd1a5;border-radius:3px;width:0}
-#mini{width:92px;height:116px}
-#side{position:absolute;right:8px;top:calc(140px + env(safe-area-inset-top));display:grid;gap:8px}
-#side button{width:42px;height:42px;border-radius:50%;border:0;background:rgba(5,20,15,.72);font-size:18px;cursor:pointer}
-#toast{position:absolute;left:50%;top:24%;transform:translateX(-50%);background:var(--g);border:2px solid #fff;border-radius:10px;padding:6px 16px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .3s}
-.pad{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
-#padL{left:10px}#padR{right:10px}
-.pad button{width:68px;height:68px;border-radius:50%;border:2px solid #ffffff66;background:rgba(5,20,15,.55);font-size:22px;touch-action:none}
-.pad button.on{background:var(--g)}
-#end{position:absolute;inset:0;background:rgba(3,12,9,.86);display:grid;place-content:center;text-align:center;gap:12px;padding:20px}
-#end h2{font-size:28px}
-#end button{background:var(--g);border:0;border-radius:12px;padding:11px 26px;font-size:18px;cursor:pointer}
+#top{position:absolute;left:10px;right:10px;top:8px;display:flex;align-items:flex-start;gap:8px;pointer-events:none}
+.box{background:rgba(5,20,15,.68);border-radius:12px;padding:5px 10px;font-size:13px}
+#spd{font-size:28px;font-weight:700;line-height:1}
+#nav{flex:1;max-width:340px;margin:0 auto;text-align:center}#turn{font-size:16px;font-weight:700}
+#bar{height:5px;background:#ffffff30;border-radius:3px;margin-top:3px}#bar i{display:block;height:100%;background:#4fd1a5;border-radius:3px;width:0}
+#right{display:grid;justify-items:end;gap:6px;pointer-events:auto}
+#miniw{position:relative;width:108px;height:108px}#mini{width:100%;height:100%;border-radius:12px;background:#0b2219;display:block}
+#miniw .attr{font-size:8px;pointer-events:none}
+#bPause{width:42px;height:42px;border-radius:50%;border:0;background:rgba(5,20,15,.68);font-size:18px}
+#toast{position:absolute;left:50%;top:27%;transform:translateX(-50%);background:var(--g);border:2px solid #fff;border-radius:10px;padding:5px 14px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .3s}
+.ctl{position:absolute;bottom:14px;display:flex;align-items:flex-end;gap:12px}
+#steer{left:18px}#pedals{right:18px}
+.swap #steer{left:auto;right:18px}.swap #pedals{right:auto;left:18px}
+#wheel{width:136px;height:136px;touch-action:none}
+.arrow{width:78px;height:78px;border-radius:18px;border:2px solid #ffffff55;background:rgba(5,20,15,.5);font-size:28px;touch-action:none}
+.pedal{border:3px solid #ffffff77;border-radius:14px;background:repeating-linear-gradient(#2c3338 0 9px,#1b2024 9px 14px);font-weight:700;touch-action:none}
+#brake{width:76px;height:80px;border-bottom-color:#f42a41}#gas{width:62px;height:118px;border-bottom-color:#4fd1a5}
+.on{filter:brightness(1.7)}
+#horn{position:absolute;left:30px;bottom:164px;width:52px;height:52px;border-radius:50%;border:2px solid #ffffff55;background:rgba(5,20,15,.55);font-size:22px}
+.swap #horn{left:auto;right:30px}
+#end{position:absolute;inset:0;background:rgba(3,12,9,.86);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px;padding:16px;overflow:auto}
+#end h2{font-size:26px}
+#end button{background:var(--g);border:0;border-radius:12px;padding:9px 26px;font-size:17px;min-width:200px}
 </style>
 <div id="game" class="hide">
   <canvas id="view"></canvas>
-  <div id="hud">
-    <div class="box"><div id="spd">0</div>কিমি/ঘণ্টা<div id="nxt"></div><div id="rem"></div><div id="bar"><i></i></div><div id="hp"></div></div>
-    <canvas id="mini" class="box"></canvas>
+  <div id="top">
+    <div class="box"><div id="spd">0</div>কিমি/ঘণ্টা<div id="hp"></div></div>
+    <div class="box" id="nav"><div id="turn"></div><div id="rem"></div><div id="bar"><i></i></div></div>
+    <div id="right"><div id="miniw"><canvas id="mini"></canvas><span class="attr hide" id="mattr">© OpenStreetMap contributors</span></div><button id="bPause" aria-label="থামান">⏸</button></div>
   </div>
-  <div id="side"><button id="bPause" aria-label="থামান">⏸</button><button id="bSnd" aria-label="শব্দ">🔊</button><button id="bHorn" aria-label="হর্ন">📯</button></div>
   <div id="toast"></div>
-  <div class="pad" id="padL"><button data-k="left">◀</button><button data-k="right">▶</button></div>
-  <div class="pad" id="padR"><button data-k="brake">ব্রেক</button><button data-k="gas">গ্যাস</button></div>
-  <div id="end" class="hide"><h2 id="endT"></h2><div id="endS"></div><button id="resume">আবার চালান</button><button id="back">ম্যাপে ফিরুন</button></div>
+  <button id="horn" aria-label="হর্ন">📯</button>
+  <div class="ctl" id="steer">
+    <canvas id="wheel" width="272" height="272"></canvas>
+    <button class="arrow" data-k="left">◀</button><button class="arrow" data-k="right">▶</button>
+  </div>
+  <div class="ctl" id="pedals"><button class="pedal" id="brake" data-k="brake">ব্রেক</button><button class="pedal" id="gas" data-k="gas">গ্যাস</button></div>
+  <div id="end" class="hide"><h2 id="endT"></h2><div id="endS"></div><button id="resume">আবার চালান</button><button id="bSnd">🔊 শব্দ চালু</button><button id="back">ম্যাপে ফিরুন</button></div>
 </div>
 
 <script>
@@ -122,7 +151,7 @@ function update(){
   legs=from.value===to.value?[]:route(+from.value,+to.value);
   const total=legs.reduce((s,l)=>s+l.k,0),br=[...new Set(legs.map(l=>l.br).filter(Boolean))];
   $('info').innerHTML=legs.length?`<b>প্রায় ${bn(total)} কিমি</b><br>পথ: ${[D[+from.value].n,...legs.map(l=>D[l.to].n)].join(' → ')}${br.length?'<br>🌉 '+br.join(', '):''}`:'আলাদা দুটি জেলা বাছাই করুন।';
-  $('go').disabled=!legs.length;drawMap(map);
+  $('go').disabled=mode==='d'&&!legs.length;drawMap(map);
 }
 from.onchange=to.onchange=update;
 $('swap').onclick=()=>{[from.value,to.value]=[to.value,from.value];update()};
@@ -130,7 +159,73 @@ map.onclick=ev=>{const b=map.getBoundingClientRect(),x=ev.clientX-b.left,y=ev.cl
 [['ঢাকা','চট্টগ্রাম'],['ঢাকা','সিলেট'],['চট্টগ্রাম','কক্সবাজার'],['ঢাকা','বরিশাল'],['ঢাকা','রংপুর']].forEach(([a,b])=>{const e=document.createElement('button');e.className='chip';e.textContent=a+' → '+b;e.onclick=()=>{from.value=id[a];to.value=id[b];update()};$('popular').append(e)});
 function pick(box,list,set,cur){list.forEach(([v,label])=>{const e=document.createElement('button');if(box==='colors'){e.className='col';e.style.background=v;e.ariaLabel=label}else{e.className='chip';e.textContent=label}if(v===cur)e.classList.add('on');e.onclick=()=>{set(v);[...$(box).children].forEach(c=>c.classList.toggle('on',c===e))};$(box).append(e)})}
 pick('times',[['day','☀️ দিন'],['dusk','🌇 সন্ধ্যা'],['night','🌙 রাত'],['rain','🌧️ বৃষ্টি']],v=>time=v,time);
+let ctrl='wheel',autoGas=false,swapped=false,mode='d',real=null;
+pick('ctrl',[['wheel','🛞 স্টিয়ারিং'],['arrows','◀▶ বোতাম']],v=>ctrl=v,ctrl);
+pick('auto',[['m','নিজে গ্যাস দেব'],['a','অটো গ্যাস'],['s','বাম-ডান অদলবদল']],v=>{if(v==='s'){swapped=!swapped;$('auto').lastChild.textContent=swapped?'প্যাডেল: বামে':'বাম-ডান অদলবদল'}else autoGas=v==='a'},'m');
+[...$('auto').children].forEach((c,i,all)=>c.addEventListener('click',()=>{all[0].classList.toggle('on',!autoGas);all[1].classList.toggle('on',autoGas);all[2].classList.toggle('on',swapped)}));
 pick('colors',[['#d7263d','লাল'],['#f4f4f4','সাদা'],['#1565c0','নীল'],['#222831','কালো'],['#b0b7bd','রুপালি'],['#006a4e','সবুজ']],v=>car=v,car);
+
+/* ---------- real map (OpenStreetMap) ---------- */
+let CFG={map:true,tiles:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',router:'https://router.project-osrm.org/route/v1/driving/'};
+fetch('https://raw.githubusercontent.com/mdriaduli936-source/bd-highway-drive/main/config.json').then(x=>x.json()).then(c=>Object.assign(CFG,c)).catch(()=>{});
+const world=(lat,lon,z)=>{const n=256*2**z,q=lat*Math.PI/180;return[(lon+180)/360*n,(1-Math.log(Math.tan(q)+1/Math.cos(q))/Math.PI)/2*n]};
+const unworld=(x,y,z)=>{const n=256*2**z;return{lat:Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI,lon:x/n*360-180}};
+const tileCache=new Map();
+function tile(z,x,y){const u=CFG.tiles.replace('{z}',z).replace('{x}',x).replace('{y}',y);let i=tileCache.get(u);
+  if(!i){i=new Image();i.onload=()=>{if(!S)drawR()};i.onerror=()=>setTimeout(()=>tileCache.delete(u),8000);i.src=u;tileCache.set(u,i);if(tileCache.size>200)tileCache.delete(tileCache.keys().next().value)}
+  return i}
+function paintMap(cv,center,z,line){
+  const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w)return;
+  if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
+  const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.fillStyle='#dfe6df';c.fillRect(0,0,w,h);
+  if(!CFG.map)return;
+  const[cx,cy]=world(center.lat,center.lon,z),x0=cx-w/2,y0=cy-h/2;
+  for(let tx=Math.floor(x0/256);tx*256<x0+w;tx++)for(let ty=Math.floor(y0/256);ty*256<y0+h;ty++){const i=tile(z,tx,ty);if(i.complete&&i.naturalWidth)c.drawImage(i,tx*256-x0,ty*256-y0,256,256)}
+  if(line){c.strokeStyle='#e0203a';c.lineWidth=4;c.lineJoin='round';c.beginPath();line.forEach((p,i)=>{const[x,y]=world(p[1],p[0],z);c[i?'lineTo':'moveTo'](x-x0,y-y0)});c.stroke()}
+  return{x0,y0,c}
+}
+const rmap=$('rmap');let view={lat:23.777,lon:90.399,z:12},A=null,B=null;
+function drawR(){if(mode!=='r')return;const m=paintMap(rmap,view,view.z,real&&real.pts);if(!m)return;
+  [[A,'A','#006a4e'],[B,'B','#e0203a']].forEach(([p,t,col])=>{if(!p)return;const[x,y]=world(p.lat,p.lon,view.z);m.c.fillStyle=col;m.c.beginPath();m.c.arc(x-m.x0,y-m.y0,12,0,7);m.c.fill();m.c.fillStyle='#fff';m.c.font='700 14px sans-serif';m.c.textAlign='center';m.c.fillText(t,x-m.x0,y-m.y0+5)})}
+function zoomBy(d){view.z=Math.max(7,Math.min(18,view.z+d));drawR()}
+$('zin').onclick=()=>zoomBy(1);$('zout').onclick=()=>zoomBy(-1);
+const fingers=new Map();let moved=0,pinch=0,multi=false;
+rmap.onpointerdown=e=>{rmap.setPointerCapture(e.pointerId);if(!fingers.size){moved=0;multi=false}fingers.set(e.pointerId,[e.clientX,e.clientY]);if(fingers.size===2){multi=true;pinch=spread()}};
+const spread=()=>{const[a,b]=[...fingers.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])};
+rmap.onpointermove=e=>{const p=fingers.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];fingers.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+  if(fingers.size===2){const d=spread();if(d>pinch*1.45){zoomBy(1);pinch=d}else if(d<pinch/1.45){zoomBy(-1);pinch=d}return}
+  const[x,y]=world(view.lat,view.lon,view.z);Object.assign(view,unworld(x-dx,y-dy,view.z));drawR()};
+rmap.onpointercancel=e=>fingers.delete(e.pointerId);
+rmap.onpointerup=e=>{const had=fingers.delete(e.pointerId);if(!had||multi||moved>10)return;
+  const b=rmap.getBoundingClientRect(),[x,y]=world(view.lat,view.lon,view.z),p=unworld(x+e.clientX-b.left-b.width/2,y+e.clientY-b.top-b.height/2,view.z);
+  if(!A||B){A=p;B=null}else B=p;real=null;$('rinfo').textContent=B?'এবার "রাস্তা খুঁজুন" চাপুন।':'এবার গন্তব্যে চাপ দিন।';ready();drawR()};
+sorted.forEach(i=>$('jump').add(new Option(D[i].n,i)));$('jump').value=id['ঢাকা'];
+$('jump').onchange=()=>{const d=D[+$('jump').value];view={lat:d.lat,lon:d.lon,z:13};drawR()};
+const ready=()=>{$('go').disabled=mode==='d'?!legs.length:!real};
+function setMode(m){mode=m;$('tabD').classList.toggle('on',m==='d');$('tabR').classList.toggle('on',m==='r');$('paneD').classList.toggle('hide',m!=='d');$('paneR').classList.toggle('hide',m!=='r');ready();if(m==='d')drawMap(map);else{drawR();if(!CFG.map)$('rinfo').textContent='ম্যাপ সেবা এখন বন্ধ আছে।'}}
+$('tabD').onclick=()=>setMode('d');$('tabR').onclick=()=>setMode('r');
+const meters=(a,b)=>[(b[0]-a[0])*111320*Math.cos(a[1]*Math.PI/180),(b[1]-a[1])*110540];
+function buildReal(route){
+  const pts=route.geometry.coordinates,acc=[0];for(let i=1;i<pts.length;i++)acc.push(acc[i-1]+Math.hypot(...meters(pts[i-1],pts[i])));
+  const total=acc[acc.length-1];let s=0;const steps=[];
+  route.legs[0].steps.forEach(t=>{steps.push({s,name:t.name||'',type:t.maneuver.type,mod:t.maneuver.modifier||''});s+=t.distance});
+  const len=Math.min(total,Math.max(6000,total*.035));
+  return{pts,acc,total,steps,len,sc:len/total}
+}
+function at(R,d){d=Math.max(0,Math.min(R.total,d));let lo=0,hi=R.acc.length-1;while(hi-lo>1){const m=(lo+hi)>>1;R.acc[m]<d?lo=m:hi=m}
+  const a=R.pts[lo],b=R.pts[hi],f=(d-R.acc[lo])/((R.acc[hi]-R.acc[lo])||1);return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+const heading=(R,d)=>Math.atan2(...meters(at(R,d-6),at(R,d+6)));
+let lastAsk=0;
+$('find').onclick=async()=>{
+  if(!A||!B){$('rinfo').textContent='আগে ম্যাপে A আর B দুটোই বসান।';return}
+  if(!CFG.map){$('rinfo').textContent='ম্যাপ সেবা এখন বন্ধ আছে।';return}
+  if(Date.now()-lastAsk<2000)return;lastAsk=Date.now();$('rinfo').textContent='রাস্তা খোঁজা হচ্ছে…';
+  try{const j=await(await fetch(`${CFG.router}${A.lon},${A.lat};${B.lon},${B.lat}?overview=full&geometries=geojson&steps=true`)).json();
+    if(j.code!=='Ok'||j.routes[0].distance<50)throw 0;
+    real=buildReal(j.routes[0]);$('rinfo').textContent=`রাস্তা পাওয়া গেছে: ${real.total<1000?bn(Math.round(real.total))+' মিটার':bn((real.total/1000).toFixed(1))+' কিমি'} • পথ: OSRM`;
+    const mid=at(real,real.total/2);view={lat:mid[1],lon:mid[0],z:Math.max(7,Math.min(17,Math.floor(Math.log2(40000000/real.total))-1))}
+  }catch(e){real=null;$('rinfo').textContent='রাস্তা পাওয়া যায়নি। ইন্টারনেট দেখুন, বা রাস্তার উপরে চাপ দিন।'}
+  ready();drawR()};
 
 /* ---------- driving ---------- */
 const cv=$('view'),g=cv.getContext('2d');
@@ -138,32 +233,41 @@ const SEG=4,KM=35,ROADW=7.5,DRAW=110,MAXV=33.4; // KM = game metres per real km
 const THEMES={day:['#4aa3df','#cfeaf7','#4c9a3f','#55a847'],dusk:['#3b2f63','#ff9e5e','#3f6e38','#477a3f'],night:['#030a1a','#182a4a','#10261a','#132d1f'],rain:['#5d6d78','#a9b6bd','#3d6b42','#44754a']};
 let W,H,S=null,keys={},raf,last,sound=true,ac,osc,gain;
 function resize(){const r=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0)}
-addEventListener('resize',()=>{if(S)resize();else drawMap(map)});
+addEventListener('resize',()=>{if(S){resize();keys={}}else{drawMap(map);drawR()}});
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const TYPES={bus:[2.6,3.1],truck:[2.5,2.9],car:[1.9,1.5],cng:[1.4,1.8],bike:[.7,1.6]};
 function mkTraffic(z,onc){const t=['bus','truck','car','car','cng','bike'][Math.random()*6|0];return{z,t,onc,x:(onc?1:-1)*(Math.random()<.5?.25:.72),v:onc?-rnd(9,18):rnd(8,18),col:['#e8b321','#2a7fbf','#c0392b','#2e8b57','#eee','#7d3c98'][Math.random()*6|0],hit:0}}
 function start(){
-  if(!legs.length)return;
-  try{localStorage.setItem('bdh',JSON.stringify({f:from.value,t:to.value}))}catch(e){}
-  let z=0;const L=legs.map(l=>{const o={...l,z0:z,len:l.k*KM};z+=o.len;return o});
-  S={L,len:z,z:0,v:0,x:-.25,leg:-1,hp:100,t:0,paused:false,over:false,traffic:[]};
+  let L,len,R=null,perKm;
+  if(mode==='r'){
+    if(!real)return;R=real;len=R.len;perKm=R.sc*1000;
+    L=[{z0:0,len,br:'',road:'',from:'শুরু',to:'গন্তব্য'}];
+  }else{
+    if(!legs.length)return;
+    try{localStorage.setItem('bdh',JSON.stringify({f:from.value,t:to.value}))}catch(e){}
+    let z=0;L=legs.map(l=>{const o={br:l.br,road:l.road,from:D[l.from].n,to:D[l.to].n,a:D[l.from],b:D[l.to],z0:z,len:l.k*KM};z+=o.len;return o});len=z;perKm=KM;
+  }
+  S={L,R,perKm,len,z:0,v:0,x:-.25,leg:-1,step:-1,hp:100,t:0,paused:false,over:false,traffic:[]};
   for(let d=60;d<700;d+=38){S.traffic.push(mkTraffic(d+rnd(0,15),false));S.traffic.push(mkTraffic(d+rnd(0,30),true))}
   $('menu').classList.add('hide');$('game').classList.remove('hide');$('end').classList.add('hide');
+  $('game').classList.toggle('swap',swapped);$('wheel').style.display=ctrl==='wheel'?'':'none';document.querySelectorAll('.arrow').forEach(b=>b.style.display=ctrl==='wheel'?'none':'');
+  $('gas').style.display=autoGas?'none':'';$('mattr').classList.toggle('hide',!R);keys={};turnWheel(0);
   resize();audio();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
 }
 function audio(){try{if(!ac){ac=new AudioContext();osc=ac.createOscillator();osc.type='sawtooth';gain=ac.createGain();gain.gain.value=0;const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=380;osc.connect(f).connect(gain).connect(ac.destination);osc.start()}ac.resume()}catch(e){}}
 function horn(){if(!ac||!sound)return;[392,494].forEach(f=>{const o=ac.createOscillator(),n=ac.createGain();o.type='square';o.frequency.value=f;n.gain.value=.05;o.connect(n).connect(ac.destination);o.start();o.stop(ac.currentTime+.35)});S.traffic.forEach(c=>{const d=c.z-S.z;if(!c.onc&&d>0&&d<45&&c.x>-.4)c.x=-.72})}
 let toastT;function toast(m){$('toast').textContent=m;$('toast').style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.opacity=0,2600)}
-const curve=z=>Math.sin(z/310)*.9*Math.max(0,Math.sin(z/170))+Math.sin(z/97)*.25;
+const curve=z=>{const R=S.R;if(!R)return Math.sin(z/310)*.9*Math.max(0,Math.sin(z/170))+Math.sin(z/97)*.25;
+  const d=z/R.sc;if(d<0||d>R.total-25)return 0;let q=heading(R,d+25)-heading(R,d);q=Math.atan2(Math.sin(q),Math.cos(q));return Math.max(-2,Math.min(2,q*1.4))};
 const legAt=z=>{const L=S.L;for(const l of L)if(z<l.z0+l.len)return l;return L[L.length-1]};
 const onBridge=z=>{const l=legAt(z);if(!l.br)return false;const f=(z-l.z0)/l.len,half=Math.min(.3,260/l.len);return Math.abs(f-.5)<half};
 
 function step(dt){
   S.t+=dt;
-  const acc=keys.gas?9:-2.2;S.v+=(keys.brake?-22:acc)*dt;
+  const acc=keys.gas||autoGas?9:-2.2;S.v+=(keys.brake?-22:acc)*dt;
   if(Math.abs(S.x)>1.02&&S.v>10){S.v-=14*dt}
   S.v=Math.max(0,Math.min(MAXV,S.v));
-  const steer=((keys.right?1:0)-(keys.left?1:0));
+  const steer=steering();
   S.x+=steer*dt*1.25*Math.min(1,S.v/8)-curve(S.z)*dt*.22*S.v/MAXV;
   S.x=Math.max(-1.35,Math.min(1.35,S.x));
   if(onBridge(S.z))S.x=Math.max(-.93,Math.min(.93,S.x));
@@ -176,8 +280,9 @@ function step(dt){
     else if(d>-1&&d<3.5&&Math.abs(c.x-S.x)*ROADW<(TYPES[c.t][0]+1.8)/2){
       c.hit=2;S.hp-=c.onc?34:17;S.v=c.onc?0:Math.min(S.v,c.v*.6);S.x+=S.x>c.x?.18:-.18;toast('💥 ধাক্কা লাগলো!');navigator.vibrate&&navigator.vibrate(120)}
   }
+  if(S.R){const d=S.z/S.R.sc;let k=0;while(k+1<S.R.steps.length&&S.R.steps[k+1].s<=d)k++;if(k!==S.step){S.step=k;const n=S.R.steps[k].name;if(n)toast(n)}}
   const i=S.L.indexOf(legAt(S.z));
-  if(i!==S.leg){S.leg=i;const l=S.L[i];toast(`${D[l.from].n} ছাড়ছেন → ${D[l.to].n}${l.road?' ('+l.road+')':''}`)}
+  if(i!==S.leg){S.leg=i;const l=S.L[i];if(!S.R)toast(`${l.from} ছাড়ছেন → ${l.to}${l.road?' ('+l.road+')':''}`)}
   if(S.hp<=0)finish(false);else if(S.z>=S.len)finish(true);
   if(gain){gain.gain.value=sound&&!S.paused&&!S.over?.025+S.v/MAXV*.03:0;osc.frequency.value=45+S.v*4}
 }
@@ -185,7 +290,7 @@ function finish(ok){
   S.over=true;if(gain)gain.gain.value=0;
   $('endT').textContent=ok?'🎉 পৌঁছে গেছেন!':'🔧 গাড়ি নষ্ট হয়ে গেছে';
   const m=Math.floor(S.t/60),s=Math.floor(S.t%60);
-  $('endS').textContent=ok?`${D[+to.value].n} • সময় ${bn(m)} মি ${bn(s)} সে • গাড়ির অবস্থা ${bn(Math.round(S.hp))}%`:'সাবধানে চালান। বাম লেনে থাকুন।';
+  $('endS').textContent=ok?`${S.R?'গন্তব্য':D[+to.value].n} • সময় ${bn(m)} মি ${bn(s)} সে • গাড়ির অবস্থা ${bn(Math.round(S.hp))}%`:'সাবধানে চালান। বাম লেনে থাকুন।';
   $('resume').textContent='আবার চালান';$('end').classList.remove('hide');
 }
 
@@ -215,7 +320,7 @@ function vehicle(t,x,y,s,col,onc){
   const lc=onc?'#fff6c0':'#ff3b30';rect(lc,L+W2*.1,y-H2*.26,W2*.14,H2*.07);rect(lc,L+W2*.76,y-H2*.26,W2*.14,H2*.07);
 }
 function player(){
-  const w=Math.min(W*.34,H*.22,190),x=W/2,y=H-Math.max(100,H*.14),h=w*.62,tilt=((keys.right?1:0)-(keys.left?1:0))*w*.04;
+  const land=W>H,w=Math.min(W*.34,H*(land?.34:.22),190),x=W/2,y=H-(land?22:Math.max(180,H*.22)),h=w*.62,tilt=steering()*w*.04;
   g.fillStyle='rgba(0,0,0,.4)';g.beginPath();g.ellipse(x,y,w*.62,h*.12,0,0,7);g.fill();
   rect('#0c0c0c',x-w*.48,y-h*.28,w*.17,h*.28);rect('#0c0c0c',x+w*.31,y-h*.28,w*.17,h*.28);
   poly(car,x-w*.34+tilt,y-h,x+w*.34+tilt,y-h,x+w*.45,y-h*.55,x-w*.45,y-h*.55);
@@ -226,7 +331,7 @@ function player(){
   rect('#fff',x-w*.16,y-h*.36,w*.32,h*.14);text('ঢাকা মেট্রো-গ',x,y-h*.27,w*.045,'#111');
 }
 function render(){
-  const th=THEMES[time],hor=H*.4,F=Math.max(W,H*.7)*.75,camH=3.2,camBack=4.5;
+  const th=THEMES[time],hor=H*.4,F=W>H?H*1.15:Math.max(W,H*.7)*.75,camH=3.2,camBack=4.5;
   const gr=g.createLinearGradient(0,0,0,hor);gr.addColorStop(0,th[0]);gr.addColorStop(1,th[1]);rect(gr,0,0,W,hor);
   if(time==='night'){for(let i=0;i<60;i++)rect('#fff',hash(i)*W,hash(i+99)*hor*.8,1.5,1.5);circ('#f4f1d0',W*.75,hor*.45,14)}
   else if(time!=='rain')circ(time==='dusk'?'#ffcf5c':'#fff3a0',W*.75,hor*(time==='dusk'?.82:.4),22);
@@ -252,12 +357,12 @@ function render(){
       else if(a.z>5&&(i+(side>0?2:0))%4===0){const k=hash(i*side+7);scenery(k,a.x+side*(ROADW+5+hash(i+side)*9)*a.s,a.y,a.s)}
     }
     const l=legAt(wz),next=legAt(wz+SEG);
-    if(a.z>6&&(next!==l)){ // district gantry
+    if(a.z>6&&!S.R&&next!==l){ // district gantry
       const L=a.x-(ROADW+1.6)*a.s,R=a.x+(ROADW+1.6)*a.s,top=a.y-7*a.s;
       rect('#cfd4d8',L,top,.4*a.s,7*a.s);rect('#cfd4d8',R-.4*a.s,top,.4*a.s,7*a.s);rect('#006a4e',L,top,R-L,2*a.s);
-      text('স্বাগতম — '+D[l.to].n+' জেলা',a.x,top+1.4*a.s,1.2*a.s,'#fff')}
-    if(a.z>6&&!br&&i%90===45){const x=a.x-(ROADW+3)*a.s;rect('#999',x-.1*a.s,a.y-2*a.s,.2*a.s,2*a.s);rect('#006a4e',x-2.4*a.s,a.y-4*a.s,4.8*a.s,2*a.s);
-      text(D[l.to].n,x,a.y-3.1*a.s,.85*a.s,'#fff');text(bn(Math.max(1,Math.round((l.z0+l.len-wz)/KM)))+' কিমি',x,a.y-2.25*a.s,.75*a.s,'#ffe27a')}
+      text('স্বাগতম — '+l.to+' জেলা',a.x,top+1.4*a.s,1.2*a.s,'#fff')}
+    if(a.z>6&&!br&&!S.R&&i%90===45){const x=a.x-(ROADW+3)*a.s;rect('#999',x-.1*a.s,a.y-2*a.s,.2*a.s,2*a.s);rect('#006a4e',x-2.4*a.s,a.y-4*a.s,4.8*a.s,2*a.s);
+      text(l.to,x,a.y-3.1*a.s,.85*a.s,'#fff');text(bn(Math.max(1,Math.round((l.z0+l.len-wz)/S.perKm)))+' কিমি',x,a.y-2.25*a.s,.75*a.s,'#ffe27a')}
     for(const c of S.traffic){const ci=Math.floor(c.z/SEG);if(ci!==i)continue;const f=c.z/SEG-ci,s=a.s+(b.s-a.s)*f,x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f;if(a.z+f*SEG>3)vehicle(c.t,x+c.x*ROADW*s,y,s,c.col,c.onc)}
   }
   if(time==='night'){const l=g.createRadialGradient(W/2,H*.68,30,W/2,H*.6,H*.62);l.addColorStop(0,'rgba(0,0,0,0)');l.addColorStop(1,'rgba(0,3,15,.78)');rect(l,0,0,W,H)}
@@ -266,29 +371,48 @@ function render(){
   if(onBridge(S.z))text('🌉 '+legAt(S.z).br,W/2,hor*.78,20,'#fff');
 }
 let hudT=0;
+function hud(){
+  const l=legAt(S.z),R=S.R;$('spd').textContent=bn(Math.round(S.v*3.6));$('hp').textContent='🚗 '+bn(Math.max(0,Math.round(S.hp)))+'%';
+  document.querySelector('#bar i').style.width=Math.min(100,S.z/S.len*100)+'%';
+  const far=m=>m<1000?bn(Math.round(m/10)*10)+' মি':bn((m/1000).toFixed(1))+' কিমি';
+  if(R){const d=S.z/R.sc,n=R.steps.find(t=>t.s>d&&/left|right|uturn/.test(t.mod));
+    $('turn').textContent=n?(n.mod==='uturn'?'↩ ঘুরে যান':n.mod.includes('left')?'⬅ বামে':'➡ ডানে')+' • '+far(n.s-d)+' পরে':'⬆ সোজা গন্তব্যে';
+    $('rem').textContent='বাকি: '+far(R.total-d);
+    const p=at(R,d),pos={lat:p[1],lon:p[0]},z=R.sc>.5?17:R.sc>.15?15:13,m=paintMap($('mini'),pos,z,R.pts);
+    if(m){const h=heading(R,d),c=m.c;c.save();c.translate(54,54);c.rotate(h);c.fillStyle='#1565c0';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.moveTo(0,-9);c.lineTo(7,7);c.lineTo(-7,7);c.closePath();c.stroke();c.fill();c.restore()}
+  }else{$('turn').textContent='সামনে: '+l.to;$('rem').textContent='বাকি: '+bn(Math.ceil(Math.max(0,(S.len-S.z)/S.perKm)))+' কিমি';
+    const f=Math.min(1,(S.z-l.z0)/l.len);drawMap($('mini'),{lat:l.a.lat+(l.b.lat-l.a.lat)*f,lon:l.a.lon+(l.b.lon-l.a.lon)*f})}
+}
 function loop(t){
   const dt=Math.min(.05,(t-last)/1000);last=t;
   if(!S.paused&&!S.over)step(dt);
   render();
-  if(t-hudT>150){hudT=t;const l=legAt(S.z),rem=Math.max(0,(S.len-S.z)/KM);
-    $('spd').textContent=bn(Math.round(S.v*3.6));$('nxt').textContent='সামনে: '+D[l.to].n;$('rem').textContent='বাকি: '+bn(Math.ceil(rem))+' কিমি';
-    document.querySelector('#bar i').style.width=Math.min(100,S.z/S.len*100)+'%';$('hp').textContent='গাড়ি: '+bn(Math.max(0,Math.round(S.hp)))+'%';
-    const f=Math.min(1,(S.z-l.z0)/l.len),a=D[l.from],b=D[l.to];drawMap($('mini'),{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f})}
+  if(t-hudT>200){hudT=t;hud()}
   raf=requestAnimationFrame(loop);
 }
 
 /* ---------- controls ---------- */
+let wheelV=0,wheelId=null,grab=0;
+const wheel=$('wheel');
+const steering=()=>Math.max(-1,Math.min(1,wheelV+(keys.right?1:0)-(keys.left?1:0)));
+function turnWheel(v){wheelV=v;const c=wheel.getContext('2d');c.clearRect(0,0,272,272);c.save();c.translate(136,136);c.rotate(v*1.75);
+  c.fillStyle='rgba(5,20,15,.4)';c.beginPath();c.arc(0,0,130,0,7);c.fill();c.strokeStyle='#e8ecef';c.lineWidth=22;c.beginPath();c.arc(0,0,112,0,7);c.stroke();
+  c.lineWidth=18;c.beginPath();c.moveTo(-105,0);c.lineTo(105,0);c.moveTo(0,0);c.lineTo(0,105);c.stroke();c.fillStyle='#f42a41';c.beginPath();c.arc(0,0,32,0,7);c.fill();c.fillRect(-9,-124,18,24);c.restore()}
+const angle=e=>{const b=wheel.getBoundingClientRect();return Math.atan2(e.clientY-b.top-b.height/2,e.clientX-b.left-b.width/2)};
+wheel.onpointerdown=e=>{e.preventDefault();audio();wheelId=e.pointerId;wheel.setPointerCapture(wheelId);grab=angle(e)};
+wheel.onpointermove=e=>{if(e.pointerId!==wheelId)return;const a=angle(e);let d=a-grab;d=Math.atan2(Math.sin(d),Math.cos(d));grab=a;turnWheel(Math.max(-1,Math.min(1,wheelV+d/1.75)))};
+wheel.onpointerup=wheel.onpointercancel=wheel.onlostpointercapture=()=>{wheelId=null;turnWheel(0)};
 const KEY={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'gas',ArrowDown:'brake',a:'left',d:'right',w:'gas',s:'brake'};
 addEventListener('keydown',e=>{if(S&&KEY[e.key]){keys[KEY[e.key]]=true;e.preventDefault()}if(S&&e.key==='h')horn()});
 addEventListener('keyup',e=>{if(KEY[e.key])keys[KEY[e.key]]=false});
-document.querySelectorAll('.pad button').forEach(b=>{const set=v=>e=>{e.preventDefault();keys[b.dataset.k]=v;b.classList.toggle('on',v)};b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);audio();set(true)(e)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=set(false);b.oncontextmenu=e=>e.preventDefault()});
+document.querySelectorAll('.ctl button').forEach(b=>{const set=v=>e=>{e.preventDefault();keys[b.dataset.k]=v;b.classList.toggle('on',v)};b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);audio();set(true)(e)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=set(false);b.oncontextmenu=e=>e.preventDefault()});
 function pause(p){if(!S||S.over)return;S.paused=p;keys={};if(gain&&p)gain.gain.value=0;$('end').classList.toggle('hide',!p);$('endT').textContent='থামানো আছে';$('endS').textContent='';$('resume').textContent='চালিয়ে যান'}
 $('bPause').onclick=()=>pause(true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S)pause(true)});
-$('bSnd').onclick=()=>{sound=!sound;$('bSnd').textContent=sound?'🔊':'🔇'};
-$('bHorn').onclick=horn;
+$('bSnd').onclick=()=>{sound=!sound;$('bSnd').textContent=sound?'🔊 শব্দ চালু':'🔇 শব্দ বন্ধ'};
+$('horn').onpointerdown=e=>{e.preventDefault();audio();horn()};
 $('resume').onclick=()=>{if(S.over)start();else pause(false)};
-$('back').onclick=()=>{cancelAnimationFrame(raf);S=null;keys={};if(gain)gain.gain.value=0;$('game').classList.add('hide');$('menu').classList.remove('hide');drawMap(map)};
+$('back').onclick=()=>{cancelAnimationFrame(raf);S=null;keys={};if(gain)gain.gain.value=0;$('game').classList.add('hide');$('menu').classList.remove('hide');setMode(mode)};
 $('go').onclick=start;
 update();document.fonts&&document.fonts.ready.then(()=>{if(!S)drawMap(map)});
 </script>
